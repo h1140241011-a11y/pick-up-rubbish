@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SDGs不塑永續 -淨灘</title>
+  <style>
+    :root{
+      --sky:#0a1026;/*夜空*/
+      --sea:#07344b;/*深海*/
+      --sand:#c9b077;/*夜色沙灘*/
+      --text:#eaf6ff;
+      --accent:#9bd6ff;
+      --panel:rgba(15,23,42,.55);
+      --danger:#ff6b6b;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{
+      font-family: system-ui,-apple-system,Segoe UI,Roboto,\"Noto Sans TC\",\"PingFang TC\",Helvetica,Arial,sans-serif;
+      color:var(--text);
+      overflow:hidden;
+      background: linear-gradient(to bottom,
+        var(--sky) 0 38%,
+        var(--sea) 38% 48%,
+        var(--sand) 48% 100%);
+    }
+    /* 星空與月亮 */
+    .star{position:fixed; width:2px; height:2px; background:#fff; border-radius:50%; opacity:.8; z-index:1; animation: twinkle 3.2s infinite ease-in-out;}
+    @keyframes twinkle{0%,100%{opacity:.4; transform:scale(.9)}50%{opacity:1; transform:scale(1.1)}}
+    .moon{position:fixed; top:24px; right:24px; width:64px; height:64px; border-radius:50%; background: radial-gradient(circle at 30% 30%, #fff, #f5f5f5 40%, #d1d1d1 60%, #bfbfbf 75%, rgba(0,0,0,.15) 100%); box-shadow:0 0 18px rgba(255,255,255,.45); z-index:2}
+
+    /* 頁首 */
+    header{position:fixed; inset:16px 16px auto 16px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; z-index:20;}
+    .title{font-weight:900; font-size: clamp(20px, 3vw, 32px); letter-spacing:1px; text-shadow:0 2px 0 rgba(0,0,0,.35);}    
+    .scoreboard{margin-left:auto; display:flex; gap:8px; align-items:center; background:var(--panel); border-radius:12px; padding:8px 12px; backdrop-filter: blur(4px); font-weight:800; box-shadow:0 2px 8px rgba(0,0,0,.35);}    
+    .scoreboard span{white-space:nowrap}
+    .score{color:var(--accent)}
+
+    /* 遊戲場域 */
+    #game{position:relative; width:100%; height:100%;}
+
+    /* 海平面：改為柔順的亮白線而非虛線 */
+    .horizon{position:absolute; left:0; right:0; top:38%; height:3px; background:linear-gradient(to bottom, rgba(255,255,255,.75), rgba(255,255,255,.0)); filter: blur(.2px); box-shadow:0 1px 6px rgba(255,255,255,.35);}    
+
+    /* 物件：垃圾（等比例大小）*/
+    .trash{position:absolute; border:none; background:transparent; cursor:pointer; line-height:1; user-select:none; padding:4px; transform-origin:center; transition: transform .15s ease, opacity .15s ease, filter .15s ease; will-change:transform,opacity,filter; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); font-size:34px; color:#fff;}
+    .trash:focus-visible{outline:3px solid rgba(155,214,255,.55); border-radius:10px}
+    .trash:hover{transform:scale(1.08) rotate(var(--rot, 0deg))}
+    .trash.removed{opacity:0; transform:scale(.6) rotate(var(--rot, 0deg)); filter: blur(1px)}
+
+    /* 海龜（不可撿，點到扣分）*/
+    .turtle{position:absolute; font-size:42px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); cursor:pointer; user-select:none;}
+    .turtle.hurt{animation:shake .25s ease 1}
+    @keyframes shake{0%{transform:translateX(0)}25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}100%{transform:translateX(0)}}
+
+    /* 完成浮層 */
+    .overlay{position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; z-index:50;}
+    .overlay.show{display:flex}
+    .dialog{background:#0b1229; color:#eaf6ff; border:1px solid rgba(155,214,255,.25); border-radius:16px; padding:24px 20px; width:min(560px, 92vw); text-align:center; box-shadow: 0 10px 30px rgba(0,0,0,.45);} 
+    .dialog h2{margin:0 0 8px; font-size:28px}
+    .dialog p{margin:0 0 16px; opacity:.9}
+    .actions{display:flex; gap:10px; justify-content:center}
+    .btn{padding:10px 16px; border-radius:12px; border:none; font-weight:800; cursor:pointer;}
+    .btn.primary{background:var(--accent); color:#04111b}
+    .btn.ghost{background:transparent; color:var(--accent); border:1px solid var(--accent)}
+
+    /* 提示訊息（扣分/加分提示）*/
+    .toast{position:fixed; left:50%; top:14%; transform:translateX(-50%); background:rgba(15,23,42,.8); color:#eaf6ff; border:1px solid rgba(155,214,255,.35); padding:8px 12px; border-radius:12px; font-weight:800; display:none; z-index:60}
+    .toast.show{display:block; animation:fade .9s ease}
+    @keyframes fade{0%{opacity:0; transform:translateX(-50%) translateY(-8px)} 10%{opacity:1; transform:translateX(-50%) translateY(0)} 100%{opacity:0}}
+
+    @media (max-height: 640px){
+      header{inset:8px}
+      .title{font-size:20px}
+      .scoreboard{padding:6px 10px}
+      .trash{font-size:30px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title" aria-label="遊戲名稱">SDGs不塑永續 -淨灘</div>
+    <div class="scoreboard" aria-live="polite">
+      <span>已撿：<span id="picked">0</span>/<span id="total">50</span></span>
+      <span>｜分數：<span class="score" id="score">0</span></span>
+    </div>
+  </header>
+
+  <main id="game" aria-label="淨灘遊戲場">
+    <div class="moon" aria-hidden="true"></div>
+    <div class="horizon" aria-hidden="true"></div>
+  </main>
+
+  <div class="overlay" id="overlay" role="dialog" aria-modal="true">
+    <div class="dialog">
+      <h2>任務成功！</h2>
+      <p>你把海灘清理乾淨了～夜空的星星都在為你閃爍 ✨</p>
+      <div class="actions">
+        <button class="btn ghost" id="replay">再玩一次</button>
+        <button class="btn primary" id="next">前往下一關</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // === 基本設定 ===
+    const TOTAL_TRASH = 50;
+    const TYPES = [
+      {name:'保特瓶', emoji:'🧴',  points:10},
+      {name:'紙類',   emoji:'📄',  points:10},
+      {name:'餐盒',   emoji:'🍱',  points:20},
+      {name:'塑膠袋', emoji:'🛍️',  points:20},
+      {name:'保麗龍', emoji:'📦',  points:30},
+      {name:'飲料杯', emoji:'🥤',  points:10},
+      {name:'漂流垃圾', emoji:'🧃', points:15}
+    ];
+
+    const $game   = document.getElementById('game');
+    const $score  = document.getElementById('score');
+    const $picked = document.getElementById('picked');
+    const $total  = document.getElementById('total');
+    const $overlay= document.getElementById('overlay');
+    const $replay = document.getElementById('replay');
+    const $next   = document.getElementById('next');
+    const $toast  = document.getElementById('toast');
+
+    // 生成星星
+    function spawnStars(count=120){
+      const skyH = window.innerHeight * 0.38; // 只在天空區域
+      for(let i=0;i<count;i++){
+        const s = document.createElement('div');
+        s.className = 'star';
+        const x = Math.random() * window.innerWidth;
+        const y = Math.random() * skyH;
+        const size = Math.random() < .15 ? 3 : 2;
+        s.style.left = x + 'px';
+        s.style.top  = y + 'px';
+        s.style.width = s.style.height = size + 'px';
+        s.style.animationDelay = (Math.random()*3).toFixed(2) + 's';
+        document.body.appendChild(s);
+      }
+    }
+
+    // 亂數工具
+    const rand = (min, max) => Math.random() * (max - min) + min;
+    const choice = arr => arr[Math.floor(Math.random() * arr.length)];
+
+    let score = 0, picked = 0, left = TOTAL_TRASH;
+    $total.textContent = TOTAL_TRASH;
+
+    function spawnTrash(n = TOTAL_TRASH){
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      for(let i=0;i<n;i++){
+        const t = choice(TYPES);
+        const btn = document.createElement('button');
+        btn.className = 'trash';
+        btn.setAttribute('aria-label', `${t.name}，點擊可撿起，+${t.points}分`);
+        btn.title = `${t.name} +${t.points}`;
+        btn.dataset.points = t.points;
+        btn.dataset.name = t.name;
+        btn.textContent = t.emoji;
+
+        // 位置：限制在畫面下半部（沙灘區）
+        const padding = 48; // 避免貼邊
+        const x = rand(padding, vw - padding);
+        const topMin = vh * 0.55; // 夜景下壓一點
+        const topMax = vh * 0.92;
+        const y = rand(topMin, topMax);
+        btn.style.left = `${x}px`;
+        btn.style.top  = `${y}px`;
+        
+        // 隨機旋轉角度（-45° ~ 45°）
+        const deg = (Math.random() * 90 - 45).toFixed(1);
+        btn.style.setProperty('--rot', `${deg}deg`);
+        btn.style.transform = `rotate(${deg}deg)`;
+
+        btn.addEventListener('click', () => collect(btn));
+        $game.appendChild(btn);
+      }
+    }
+
+    function spawnTurtles(count=3){
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      for(let i=0;i<count;i++){
+        const t = document.createElement('div');
+        t.className = 'turtle';
+        t.setAttribute('role','img');
+        t.setAttribute('aria-label','海龜，請勿點擊');
+        t.textContent = '🐢';
+        // 放在兩側與下緣較安全的區域
+        const padding = 24;
+        const x = i===0 ? rand(padding, vw*0.2) : (i===1 ? rand(vw*0.8, vw-padding) : rand(vw*0.35, vw*0.65));
+        const y = rand(vh*0.70, vh*0.95);
+        t.style.left = x + 'px';
+        t.style.top  = y + 'px';
+        t.addEventListener('click', () => turtlePenalty(t));
+        $game.appendChild(t);
+      }
+    }
+
+    function collect(el){
+      const pts = Number(el.dataset.points || 0);
+      score += pts; picked++; left--; 
+      $score.textContent = score;
+      $picked.textContent = picked;
+      el.classList.add('removed');
+      setTimeout(()=>{ el.remove(); if(left<=0) complete(); }, 140);
+    }
+
+    function turtlePenalty(el){
+      el.classList.add('hurt');
+      const penalty = 20; // 點到海龜扣 20 分
+      score = Math.max(0, score - penalty);
+      $score.textContent = score;
+      showToast(`請小心！保護海龜 -${penalty}分`);
+      setTimeout(()=> el.classList.remove('hurt'), 260);
+    }
+
+    function showToast(msg){
+      if(!$toast) return;
+      $toast.textContent = msg;
+      $toast.classList.add('show');
+      setTimeout(()=> $toast.classList.remove('show'), 900);
+    }
+
+    function complete(){
+      $overlay.classList.add('show');
+    }
+
+    $replay.addEventListener('click', () => { window.location.reload(); });
+    $next.addEventListener('click', () => { window.location.href = window.location.href; });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      spawnStars(140);
+      spawnTrash(TOTAL_TRASH);
+      spawnTurtles(3);
+    });
+  </script>
+</body>
+</html>
